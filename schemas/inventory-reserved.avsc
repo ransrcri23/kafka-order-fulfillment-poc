@@ -1,0 +1,10 @@
+{
+  "type": "record",
+  "name": "InventoryReserved",
+  "namespace": "com.orderfulfillment",
+  "fields": [
+    { "name": "order_id", "type": "string" },
+    { "name": "reservation_status", "type": "string" },
+    { "name": "reserved_at", "type": "string" }
+  ]
+}

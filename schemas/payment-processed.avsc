@@ -1,0 +1,11 @@
+{
+  "type": "record",
+  "name": "PaymentProcessed",
+  "namespace": "com.orderfulfillment",
+  "fields": [
+    { "name": "order_id", "type": "string" },
+    { "name": "payment_status", "type": "string" },
+    { "name": "payment_amount", "type": "double" },
+    { "name": "processed_at", "type": "string" }
+  ]
+}

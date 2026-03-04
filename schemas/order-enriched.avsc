@@ -1,0 +1,13 @@
+{
+  "type": "record",
+  "name": "OrderEnriched",
+  "namespace": "com.orderfulfillment",
+  "fields": [
+    { "name": "order_id", "type": "string" },
+    { "name": "customer_id", "type": "string" },
+    { "name": "order_status", "type": "string" },
+    { "name": "order_purchase_timestamp", "type": ["null", "string"], "default": null },
+    { "name": "customer_city", "type": ["null", "string"], "default": null },
+    { "name": "customer_state", "type": ["null", "string"], "default": null }
+  ]
+}

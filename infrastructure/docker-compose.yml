@@ -1,0 +1,15 @@
+version: '3.8'
+
+services:
+  nifi:
+    image: apache/nifi:latest
+    container_name: nifi
+    ports:
+      - "8443:8443"
+    volumes:
+      - ../data/seed:/data/seed
+      - ./nifi-data:/opt/nifi/nifi-current/data
+    environment:
+      - SINGLE_USER_CREDENTIALS_USERNAME=admin
+      - SINGLE_USER_CREDENTIALS_PASSWORD=admin1234567
+    restart: unless-stopped

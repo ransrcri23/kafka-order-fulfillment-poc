@@ -1,0 +1,11 @@
+{
+  "type": "record",
+  "name": "ShippingScheduled",
+  "namespace": "com.orderfulfillment",
+  "fields": [
+    { "name": "order_id", "type": "string" },
+    { "name": "shipping_status", "type": "string" },
+    { "name": "estimated_delivery", "type": ["null", "string"], "default": null },
+    { "name": "scheduled_at", "type": "string" }
+  ]
+}

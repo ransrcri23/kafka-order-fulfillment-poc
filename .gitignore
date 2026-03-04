@@ -1,0 +1,22 @@
+# Node.js
+node_modules/
+npm-debug.log*
+
+# Environment variables
+.env
+.env.local
+.env.*
+
+# Seed data (Kaggle CSVs — too large for GitHub)
+data/seed/*.csv
+
+# NiFi runtime data
+infrastructure/nifi-data/
+
+# OS files
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# Editor
+.vscode/
