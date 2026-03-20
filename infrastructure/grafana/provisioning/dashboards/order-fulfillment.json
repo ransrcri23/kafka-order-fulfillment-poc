@@ -1,0 +1,254 @@
+{
+  "annotations": { "list": [] },
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "id": null,
+  "links": [],
+  "panels": [
+    {
+      "title": "Messages Processed Rate",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": {
+        "defaults": {
+          "custom": { "drawStyle": "line", "lineWidth": 2, "fillOpacity": 10, "pointSize": 5, "showPoints": "auto" },
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "rate(messages_processed_total{job=\"payment-service\"}[1m])",
+          "legendFormat": "payment - {{status}}",
+          "refId": "A"
+        },
+        {
+          "expr": "rate(messages_processed_total{job=\"inventory-service\"}[1m])",
+          "legendFormat": "inventory - {{status}}",
+          "refId": "B"
+        },
+        {
+          "expr": "rate(messages_processed_total{job=\"shipping-service\"}[1m])",
+          "legendFormat": "shipping - {{status}}",
+          "refId": "C"
+        },
+        {
+          "expr": "rate(messages_processed_total{job=\"order-enrichment\"}[1m])",
+          "legendFormat": "enrichment - {{status}}",
+          "refId": "D"
+        },
+        {
+          "expr": "rate(messages_processed_total{job=\"order-status-api\"}[1m])",
+          "legendFormat": "status-api - {{topic}}",
+          "refId": "E"
+        }
+      ]
+    },
+    {
+      "title": "Error Rate",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": {
+        "defaults": {
+          "custom": { "drawStyle": "line", "lineWidth": 2, "fillOpacity": 10 },
+          "unit": "ops",
+          "color": { "mode": "palette-classic" }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "rate(messages_errors_total[1m])",
+          "legendFormat": "{{job}} - {{type}}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "title": "Processing Duration (p95)",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": {
+        "defaults": {
+          "custom": { "drawStyle": "line", "lineWidth": 2, "fillOpacity": 10 },
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, rate(message_processing_duration_seconds_bucket{job=\"payment-service\"}[5m]))",
+          "legendFormat": "payment (p95)",
+          "refId": "A"
+        },
+        {
+          "expr": "histogram_quantile(0.95, rate(message_processing_duration_seconds_bucket{job=\"inventory-service\"}[5m]))",
+          "legendFormat": "inventory (p95)",
+          "refId": "B"
+        },
+        {
+          "expr": "histogram_quantile(0.95, rate(message_processing_duration_seconds_bucket{job=\"shipping-service\"}[5m]))",
+          "legendFormat": "shipping (p95)",
+          "refId": "C"
+        },
+        {
+          "expr": "histogram_quantile(0.95, rate(message_processing_duration_seconds_bucket{job=\"order-enrichment\"}[5m]))",
+          "legendFormat": "enrichment (p95)",
+          "refId": "D"
+        }
+      ]
+    },
+    {
+      "title": "Total Messages Processed",
+      "type": "stat",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "yellow", "value": 100 },
+              { "color": "red", "value": 1000 }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "textMode": "auto",
+        "reduceOptions": { "calcs": ["lastNotNull"] }
+      },
+      "targets": [
+        {
+          "expr": "messages_processed_total{job=\"payment-service\"}",
+          "legendFormat": "payment - {{status}}",
+          "refId": "A"
+        },
+        {
+          "expr": "messages_processed_total{job=\"inventory-service\"}",
+          "legendFormat": "inventory - {{status}}",
+          "refId": "B"
+        },
+        {
+          "expr": "messages_processed_total{job=\"shipping-service\"}",
+          "legendFormat": "shipping - {{status}}",
+          "refId": "C"
+        },
+        {
+          "expr": "messages_processed_total{job=\"order-enrichment\"}",
+          "legendFormat": "enrichment - {{status}}",
+          "refId": "D"
+        }
+      ]
+    },
+    {
+      "title": "Service Health",
+      "type": "stat",
+      "gridPos": { "h": 4, "w": 24, "x": 0, "y": 16 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            { "options": { "0": { "text": "DOWN", "color": "red" }, "1": { "text": "UP", "color": "green" } }, "type": "value" }
+          ],
+          "thresholds": {
+            "steps": [
+              { "color": "red", "value": null },
+              { "color": "green", "value": 1 }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "textMode": "auto",
+        "reduceOptions": { "calcs": ["lastNotNull"] }
+      },
+      "targets": [
+        {
+          "expr": "up{job=\"order-enrichment\"}",
+          "legendFormat": "Order Enrichment",
+          "refId": "A"
+        },
+        {
+          "expr": "up{job=\"payment-service\"}",
+          "legendFormat": "Payment Service",
+          "refId": "B"
+        },
+        {
+          "expr": "up{job=\"inventory-service\"}",
+          "legendFormat": "Inventory Service",
+          "refId": "C"
+        },
+        {
+          "expr": "up{job=\"shipping-service\"}",
+          "legendFormat": "Shipping Service",
+          "refId": "D"
+        },
+        {
+          "expr": "up{job=\"order-status-api\"}",
+          "legendFormat": "Order Status API",
+          "refId": "E"
+        }
+      ]
+    },
+    {
+      "title": "Memory Usage (Heap)",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 20 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": {
+        "defaults": {
+          "custom": { "drawStyle": "line", "lineWidth": 2, "fillOpacity": 10 },
+          "unit": "bytes"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "payment_service_nodejs_heap_size_used_bytes{job=\"payment-service\"}",
+          "legendFormat": "payment",
+          "refId": "A"
+        },
+        {
+          "expr": "inventory_service_nodejs_heap_size_used_bytes{job=\"inventory-service\"}",
+          "legendFormat": "inventory",
+          "refId": "B"
+        },
+        {
+          "expr": "shipping_service_nodejs_heap_size_used_bytes{job=\"shipping-service\"}",
+          "legendFormat": "shipping",
+          "refId": "C"
+        },
+        {
+          "expr": "order_enrichment_nodejs_heap_size_used_bytes{job=\"order-enrichment\"}",
+          "legendFormat": "enrichment",
+          "refId": "D"
+        },
+        {
+          "expr": "order_status_api_nodejs_heap_size_used_bytes{job=\"order-status-api\"}",
+          "legendFormat": "status-api",
+          "refId": "E"
+        }
+      ]
+    }
+  ],
+  "schemaVersion": 39,
+  "tags": ["kafka", "order-fulfillment"],
+  "templating": { "list": [] },
+  "time": { "from": "now-30m", "to": "now" },
+  "title": "Order Fulfillment Pipeline",
+  "uid": "order-fulfillment-pipeline",
+  "version": 1
+}

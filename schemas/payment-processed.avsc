@@ -6,6 +6,8 @@
     { "name": "order_id", "type": "string" },
     { "name": "payment_status", "type": "string" },
     { "name": "payment_amount", "type": "double" },
-    { "name": "processed_at", "type": "string" }
+    { "name": "processed_at", "type": "string" },
+    { "name": "payment_method", "type": ["null", "string"], "default": null },
+    { "name": "currency", "type": ["null", "string"], "default": null }
   ]
 }

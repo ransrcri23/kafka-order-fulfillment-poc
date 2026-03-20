@@ -1,6 +1,6 @@
 # Kafka Order Fulfillment POC
 
-An end-to-end event-driven order fulfillment pipeline built with Apache Kafka, demonstrating real-world streaming architecture patterns including Saga orchestration, CQRS, and schema-driven contracts.
+An end-to-end event-driven order fulfillment pipeline built with Apache Kafka, demonstrating real-world streaming architecture patterns including Saga orchestration, CQRS, schema-driven contracts, and production-hardened reliability features.
 
 ## Architecture
 
@@ -46,6 +46,12 @@ orders.placed ──► Order Enrichment ──► orders.enriched ──► Pay
 | **CQRS** | Order Status API builds a read model by consuming events from 6 topics, serves via REST |
 | **Schema Contracts** | Avro schemas registered in Confluent Schema Registry for all event types |
 | **Event Sourcing (Partial)** | Order Status API reconstructs order state from event history |
+| **Exactly-Once Semantics** | Idempotent producers, Kafka transactions, and manual offset commits prevent duplicate processing |
+| **Dead Letter Queues** | Failed messages routed to DLQ topics with error metadata for debugging and replay |
+| **Schema Evolution** | Backward-compatible Avro schema changes (added `payment_method` + `currency` fields) |
+| **Observability** | Prometheus metrics, health endpoints, and pre-provisioned Grafana dashboard |
+| **Containerization** | All services Dockerized, full stack orchestrated via Docker Compose |
+| **CI/CD** | GitHub Actions workflow validates Docker image builds on every push/PR |
 
 ## Tech Stack
 
@@ -56,6 +62,9 @@ orders.placed ──► Order Enrichment ──► orders.enriched ──► Pay
 | Data Ingestion | Apache NiFi (Docker) |
 | Services | Node.js + KafkaJS |
 | REST API | Express |
+| Monitoring | Prometheus + Grafana + prom-client |
+| Containerization | Docker + Docker Compose |
+| CI/CD | GitHub Actions |
 | Dataset | [Olist Brazilian E-Commerce](https://www.kaggle.com/datasets/olistbr/brazilian-ecommerce) (Kaggle) |
 
 ## Kafka Topics
@@ -129,35 +138,25 @@ SCHEMA_REGISTRY_API_SECRET=your-sr-secret
 node register-schemas.js
 ```
 
-### 4. Start NiFi (data ingestion)
+### 4. Start the full stack
 
 ```bash
 cd infrastructure
-docker-compose up -d
+docker compose up --build
 ```
 
-Access NiFi at `https://localhost:8443` (admin / admin1234567). Import the flow template and start processors to seed data into Kafka.
+This starts all services, NiFi, Prometheus, and Grafana in Docker containers.
 
-### 5. Run services
+| Service | URL |
+|---------|-----|
+| NiFi | https://localhost:8443 (admin / admin1234567) |
+| Order Status API | http://localhost:3000 |
+| Prometheus | http://localhost:9090 |
+| Grafana | http://localhost:3100 (admin / admin) |
 
-Each service runs independently. Start them in separate terminals:
+### 5. Seed data via NiFi
 
-```bash
-# Terminal 1 — Enrich orders with customer data
-node services/order-enrichment/index.js
-
-# Terminal 2 — Process payments
-node services/payment-service/index.js
-
-# Terminal 3 — Reserve inventory
-node services/inventory-service/index.js
-
-# Terminal 4 — Schedule shipping
-node services/shipping-service/index.js
-
-# Terminal 5 — CQRS API (after saga services finish)
-node services/order-status-api/index.js
-```
+Configure the NiFi ingestion flow to load Kaggle CSVs into Kafka topics. See [docs/nifi-setup.md](docs/nifi-setup.md) for detailed step-by-step instructions.
 
 ### 6. Query the API
 
@@ -233,9 +232,13 @@ curl "http://localhost:3000/orders?status=completed&limit=5"
 
 ```
 kafka-order-fulfillment-poc/
+├── .github/workflows/      # GitHub Actions CI pipeline
 ├── data/seed/              # Kaggle CSVs (gitignored)
 ├── docs/                   # Architecture documentation
-├── infrastructure/         # Docker Compose (NiFi)
+├── infrastructure/
+│   ├── docker-compose.yml  # Full stack orchestration
+│   ├── prometheus.yml      # Prometheus scrape config
+│   └── grafana/            # Grafana provisioning (datasources + dashboards)
 ├── schemas/                # Avro schema definitions (.avsc)
 │   ├── order-placed.avsc
 │   ├── order-enriched.avsc
@@ -243,15 +246,26 @@ kafka-order-fulfillment-poc/
 │   ├── inventory-reserved.avsc
 │   └── shipping-scheduled.avsc
 ├── services/
-│   ├── order-enrichment/   # Stream-table join
-│   ├── payment-service/    # Saga step 1
-│   ├── inventory-service/  # Saga step 2
-│   ├── shipping-service/   # Saga step 3
-│   └── order-status-api/   # CQRS read model + REST
+│   ├── order-enrichment/   # Stream-table join (Dockerfile + /metrics + /health)
+│   ├── payment-service/    # Saga step 1 (Dockerfile + /metrics + /health)
+│   ├── inventory-service/  # Saga step 2 (Dockerfile + /metrics + /health)
+│   ├── shipping-service/   # Saga step 3 (Dockerfile + /metrics + /health)
+│   └── order-status-api/   # CQRS read model + REST (Dockerfile + /metrics + /health)
 ├── register-schemas.js     # Schema Registry setup
 ├── test-consumer.js        # Basic consumer for testing
 └── .env                    # Confluent Cloud credentials (gitignored)
 ```
+
+## Monitoring
+
+All services expose Prometheus metrics on `/metrics` and health checks on `/health`. A pre-provisioned Grafana dashboard provides:
+
+- **Messages Processed Rate** — Per-service throughput (rate of messages/sec)
+- **Error Rate** — Errors by service and type
+- **Processing Duration (p95)** — 95th percentile latency per service
+- **Total Messages Processed** — Cumulative message counts
+- **Service Health** — UP/DOWN status for all services
+- **Memory Usage** — Node.js heap usage per service
 
 ## Avro Schemas
 

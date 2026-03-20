@@ -1,5 +1,7 @@
-require('dotenv').config({ path: require('path').resolve(__dirname, '../../.env'), quiet: true });
+require('dotenv').config({ path: require('path').resolve(__dirname, '../../.env') });
 const { Kafka } = require('kafkajs');
+const express = require('express');
+const { register, Counter, Histogram, collectDefaultMetrics } = require('prom-client');
 
 const kafka = new Kafka({
   clientId: 'order-enrichment-service',
@@ -12,25 +14,63 @@ const kafka = new Kafka({
   },
 });
 
-const consumer = kafka.consumer({ groupId: 'order-enrichment-group-v2' });
-const producer = kafka.producer();
+const consumer = kafka.consumer({ groupId: 'order-enrichment-group-v4' });
+const producer = kafka.producer({
+  idempotent: true,
+  transactionalId: 'order-enrichment-producer',
+});
 
-// In-memory customer lookup table
+// Metrics
+collectDefaultMetrics({ prefix: 'order_enrichment_' });
+
+const messagesProcessed = new Counter({
+  name: 'messages_processed_total',
+  help: 'Total messages processed',
+  labelNames: ['status'],
+});
+
+const messagesErrors = new Counter({
+  name: 'messages_errors_total',
+  help: 'Total message processing errors',
+  labelNames: ['type'],
+});
+
+const processingDuration = new Histogram({
+  name: 'message_processing_duration_seconds',
+  help: 'Message processing duration in seconds',
+  buckets: [0.01, 0.05, 0.1, 0.5, 1, 5],
+});
+
 const customerTable = new Map();
+
+async function sendToDLQ(message, error, source) {
+  const dlqProducer = kafka.producer();
+  await dlqProducer.connect();
+  await dlqProducer.send({
+    topic: 'dlq.errors',
+    messages: [{
+      key: message.key ? message.key.toString() : null,
+      value: JSON.stringify({
+        original_message: message.value.toString(),
+        error: error.message,
+        source_service: source,
+        source_topic: 'orders.placed',
+        timestamp: new Date().toISOString(),
+      }),
+    }],
+  });
+  await dlqProducer.disconnect();
+  console.log(`⚠ Sent to DLQ: ${error.message}`);
+}
 
 async function loadCustomers() {
   const admin = kafka.admin();
   await admin.connect();
-
-  // Get the end offsets (high watermarks) for each partition
   const topicOffsets = await admin.fetchTopicOffsets('customers.reference');
   await admin.disconnect();
 
-  // Build a map of partition → end offset
-  // If a partition's offset is '0', it's empty — nothing to consume
   const endOffsets = new Map();
   let totalToConsume = 0;
-
   for (const { partition, high } of topicOffsets) {
     const highVal = parseInt(high, 10);
     if (highVal > 0) {
@@ -44,15 +84,13 @@ async function loadCustomers() {
     return;
   }
 
-  console.log(`Partitions to consume: ${totalToConsume}, end offsets:`,
-    Object.fromEntries(endOffsets));
+  console.log(`Partitions to consume: ${totalToConsume}, end offsets:`, Object.fromEntries(endOffsets));
 
   const customerConsumer = kafka.consumer({ groupId: `customer-loader-${Date.now()}` });
   await customerConsumer.connect();
   await customerConsumer.subscribe({ topic: 'customers.reference', fromBeginning: true });
 
   const donePartitions = new Set();
-
   let processedMessages = 0;
   let lastBatchTime = Date.now();
 
@@ -69,21 +107,20 @@ async function loadCustomers() {
       eachBatchAutoResolve: true,
       eachBatch: async ({ batch }) => {
         lastBatchTime = Date.now();
-
         for (const message of batch.messages) {
-          const customer = JSON.parse(message.value.toString())[0];
-          customerTable.set(customer.customer_id, customer);
+          try {
+            const customer = JSON.parse(message.value.toString())[0];
+            customerTable.set(customer.customer_id, customer);
+          } catch (err) {
+            console.warn(`Skipping bad customer record: ${err.message}`);
+          }
           processedMessages++;
-
           const currentOffset = parseInt(message.offset, 10);
-
           if (currentOffset >= endOffsets.get(batch.partition) - 1) {
             donePartitions.add(batch.partition);
           }
         }
-
         console.log(`  ...processed ${processedMessages} messages, ${customerTable.size} unique customers`);
-
         if (donePartitions.size === endOffsets.size) {
           clearInterval(stallCheck);
           customerConsumer.disconnect();
@@ -92,9 +129,23 @@ async function loadCustomers() {
       },
     });
   });
-
-
 }
+
+const app = express();
+const METRICS_PORT = 3001;
+
+app.get('/metrics', async (req, res) => {
+  res.set('Content-Type', register.contentType);
+  res.end(await register.metrics());
+});
+
+app.get('/health', (req, res) => {
+  res.json({ status: 'healthy', uptime: process.uptime(), customers_loaded: customerTable.size });
+});
+
+app.listen(METRICS_PORT, () => {
+  console.log(`Metrics server on port ${METRICS_PORT}`);
+});
 
 async function run() {
   console.log('Loading customer reference data...');
@@ -103,13 +154,33 @@ async function run() {
 
   await producer.connect();
   await consumer.connect();
-  await consumer.subscribe({ topic: 'orders.placed', fromBeginning: true });
+  await consumer.subscribe({ topic: 'orders.placed', fromBeginning: false });
 
-  console.log('Listening for orders...');
+  console.log('Listening for orders (exactly-once + DLQ enabled)...');
 
   await consumer.run({
-    eachMessage: async ({ message }) => {
-      const order = JSON.parse(message.value.toString())[0];
+    autoCommit: false,
+    eachMessage: async ({ topic, partition, message }) => {
+      const stopTimer = processingDuration.startTimer();
+      let order;
+      try {
+        order = JSON.parse(message.value.toString())[0];
+      } catch (err) {
+        await sendToDLQ(message, err, 'order-enrichment-service');
+        await consumer.commitOffsets([{ topic, partition, offset: (parseInt(message.offset) + 1).toString() }]);
+        messagesErrors.labels('parse_error').inc();
+        stopTimer();
+        return;
+      }
+
+      if (!order.order_id) {
+        await sendToDLQ(message, new Error('Missing order_id'), 'order-enrichment-service');
+        await consumer.commitOffsets([{ topic, partition, offset: (parseInt(message.offset) + 1).toString() }]);
+        messagesErrors.labels('validation_error').inc();
+        stopTimer();
+        return;
+      }
+
       const customer = customerTable.get(order.customer_id);
 
       const enrichedOrder = {
@@ -121,13 +192,39 @@ async function run() {
         customer_state: customer ? customer.customer_state : null,
       };
 
-      await producer.send({
-        topic: 'orders.enriched',
-        messages: [{
-          key: order.order_id,
-          value: JSON.stringify(enrichedOrder),
-        }],
-      });
+      const transaction = await producer.transaction();
+      try {
+        await transaction.send({
+          topic: 'orders.enriched',
+          messages: [{ key: order.order_id, value: JSON.stringify(enrichedOrder) }],
+        });
+
+        await transaction.sendOffsets({
+          consumerGroupId: 'order-enrichment-group-v4',
+          topics: [{
+            topic,
+            partitions: [{
+              partition,
+              offset: (parseInt(message.offset) + 1).toString(),
+            }],
+          }],
+        });
+
+        await transaction.commit();
+        messagesProcessed.labels('enriched').inc();
+        stopTimer();
+        await consumer.commitOffsets([{ topic, partition, offset: (parseInt(message.offset) + 1).toString() }]);
+      } catch (err) {
+        console.error(`Transaction failed for ${order.order_id}:`, err.message);
+        messagesErrors.labels('transaction_error').inc();
+        stopTimer();
+        try {
+          await transaction.abort();
+        } catch (abortErr) {
+          console.error(`Abort also failed: ${abortErr.message}`);
+        }
+      }
+
     },
   });
 }
