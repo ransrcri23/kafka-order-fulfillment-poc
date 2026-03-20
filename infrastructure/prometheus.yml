@@ -1,0 +1,23 @@
+global:
+  scrape_interval: 15s
+
+scrape_configs:
+  - job_name: 'order-enrichment'
+    static_configs:
+      - targets: ['order-enrichment:3001']
+
+  - job_name: 'payment-service'
+    static_configs:
+      - targets: ['payment-service:3002']
+
+  - job_name: 'inventory-service'
+    static_configs:
+      - targets: ['inventory-service:3003']
+
+  - job_name: 'shipping-service'
+    static_configs:
+      - targets: ['shipping-service:3004']
+
+  - job_name: 'order-status-api'
+    static_configs:
+      - targets: ['order-status-api:3000']

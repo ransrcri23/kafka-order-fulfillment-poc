@@ -1,0 +1,30 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Build order-enrichment image
+        run: docker build -t order-enrichment ./services/order-enrichment
+
+      - name: Build payment-service image
+        run: docker build -t payment-service ./services/payment-service
+
+      - name: Build inventory-service image
+        run: docker build -t inventory-service ./services/inventory-service
+
+      - name: Build shipping-service image
+        run: docker build -t shipping-service ./services/shipping-service
+
+      - name: Build order-status-api image
+        run: docker build -t order-status-api ./services/order-status-api

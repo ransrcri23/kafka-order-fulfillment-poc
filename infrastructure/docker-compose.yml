@@ -13,3 +13,68 @@ services:
       - SINGLE_USER_CREDENTIALS_USERNAME=admin
       - SINGLE_USER_CREDENTIALS_PASSWORD=admin1234567
     restart: unless-stopped
+
+  order-enrichment:
+    build: ../services/order-enrichment
+    env_file: ../.env
+    ports:
+      - "3001:3001"
+    restart: unless-stopped
+
+  payment-service:
+    build: ../services/payment-service
+    env_file: ../.env
+    ports:
+      - "3002:3002"
+    depends_on:
+      - order-enrichment
+    restart: unless-stopped
+
+  inventory-service:
+    build: ../services/inventory-service
+    env_file: ../.env
+    ports:
+      - "3003:3003"
+    depends_on:
+      - payment-service
+    restart: unless-stopped
+
+  shipping-service:
+    build: ../services/shipping-service
+    env_file: ../.env
+    ports:
+      - "3004:3004"
+    depends_on:
+      - inventory-service
+    restart: unless-stopped
+
+  order-status-api:
+    build: ../services/order-status-api
+    env_file: ../.env
+    ports:
+      - "3000:3000"
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:latest
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml
+    depends_on:
+      - order-enrichment
+      - payment-service
+      - inventory-service
+      - shipping-service
+      - order-status-api
+
+  grafana:
+    image: grafana/grafana:latest
+    ports:
+      - "3100:3000"
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+    depends_on:
+      - prometheus
